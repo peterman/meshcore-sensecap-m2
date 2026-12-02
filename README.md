@@ -132,7 +132,7 @@ Your keys, settings, etc. are kept.
 
 - William Dillon's [The Unfortunate Unsuitability of using LoRa Gateway Concentrators with MeshCore](https://housedillon.com/blog/meshcore-and-lorawan/) and its comments, which mapped out the problem this project works around
 - [openHop Repeater and openHop Core](https://github.com/openhop-dev) – the repeater, dashboard and MeshCore stack
-- [Semtech sx1302_hal](https://github.com/Lora-net/sx1302_hal) – concentrator register access
+- [Semtech SX1302 HAL](https://github.com/Lora-net/sx1302_hal) – concentrator register access
 - [Seeed Studio](https://github.com/Seeed-Solution/LoRa_Gateway_OpenWRT) – the M2's open-source firmware and SPI patch
 - [ChirpStack Gateway OS](https://github.com/chirpstack/chirpstack-gateway-os) – M2 device support for OpenWrt 24.10
 - [MeshCore](https://github.com/meshcore-dev/MeshCore) and [OpenWrt](https://openwrt.org)
