@@ -36,7 +36,7 @@ You need a **SenseCAP M2 Multi-Platform** (that's all I've tested it on). Probab
 > ⚠️ Once Seeed's open-source firmware is added, the factory SenseCAP firmware can't be reinstalled through the web interface.
 
 1. **Log in to your M2.** Find it in your router's device list (it shows up as "SenseCAP"), open `https://<address>`, and log in with the username and password from the sticker underneath.
-2. **Flash Seeed's open-source firmware.** Download the file for your region from [Seeed's releases](https://github.com/Seeed-Solution/LoRa_Gateway_OpenWRT/releases), e.g. the one ending `-sysupgrade-US915-4G.bin` (the 4G build works fine without a cellular modem). Go to **System → Backup / Flash Firmware → Local upgrade** and flash it. Untick *Keep settings* if offered. You can skip this step if you're already running ChirpStack Gateway OS.
+2. **Flash Seeed's open-source firmware.** Download the file for your region from [Seeed's releases](https://github.com/Seeed-Solution/LoRa_Gateway_OpenWRT/releases), e.g. the one ending `-sysupgrade-US915-4G.bin`; for an EU868 M2 use the matching EU868 file (the 4G build works fine without a cellular modem). Go to **System → Backup / Flash Firmware → Local upgrade** and flash it. Untick *Keep settings* if offered. You can skip this step if you're already running ChirpStack Gateway OS.
 3. **[Download this firmware](https://github.com/andyfowler/meshcore-sensecap-m2/releases/latest)**. Choose the file ending `-squashfs-sysupgrade.bin`.
 4. **Flash this firmware.** Open the OpenWrt web interface at `http://<address>` (user `root`, no password). Go to **System → Backup / Flash Firmware → Flash new firmware image**, untick *Keep settings*, and flash.
 5. **Wait about 5 minutes.** The first boot is slow.
@@ -48,7 +48,7 @@ Open the openHop dashboard at `http://meshcore-m2-xxxxxx.local:8000` (`xxxxxx` i
 - **Name** for the repeater
 - **Connection type**: choose **SenseCAP M2 / other GPIO device**
 - **Hardware**: choose **SenseCAP M2 (built-in radio)**
-- **Radio preset** your mesh uses (US/Canada: 910.525 MHz, 62.5 kHz, SF7, CR 4/5)
+- **Radio preset** your mesh uses (US/Canada: 910.525 MHz, 62.5 kHz, SF7, CR 4/5; EU/UK: 869.618 MHz, 62.5 kHz, SF8, CR 4/5)
 - **Admin password**, 8 or more characters, for the dashboard and MeshCore remote admin. This password will also become your OpenWRT root password.
 
 Then it starts repeating. Change anything else (location, transmit power (22 dBm by default, up to 27 on the M2), regions, path hash mode, delays, owner info) in the openHop dashboard or with the usual repeater commands in the MeshCore app. Settings survive reboots and updates.

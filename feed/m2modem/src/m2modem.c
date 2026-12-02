@@ -86,7 +86,7 @@ static void irq_clear(void) { uint8_t a[2] = { 0xFF, 0xFF }; cmd_w(0x02, a, 2); 
 
 /* radio config (openHop RADIO_CONFIG "<IIBBbHB") */
 static struct { uint32_t freq, bw; uint8_t sf, cr; int8_t power; uint16_t sync; uint8_t preamble; } cfg =
-    { 910525000, 62500, 7, 5, 14, 0x12, 16 };
+    { 869618000, 62500, 8, 5, 14, 0x12, 16 };   /* MeshCore EU default */
 static struct { uint8_t sym_code, peak, min; } cad = { 0x01, 22, 10 };
 
 /* Front-end (FEM) control. Only works while the SX1302 core is clocked (radio B in I/Q mode).
@@ -96,17 +96,25 @@ static int max_power = 27;   /* dBm cap at the connector (-P to lower it); top o
 static void fe_rx(void) { lgw_reg_w(reg_pa_en, 0); lgw_reg_w(reg_lna_en, 1); }
 static void fe_tx(void) { lgw_reg_w(reg_lna_en, 0); lgw_reg_w(reg_pa_en, 1); }
 
-/* Seeed M2 US915 TX gain LUT (rf_power dBm -> FEM pa_gain, SX1250 pwr_idx); SX1250 drive dBm = pwr_idx - 4 */
-static const struct { int8_t p; uint8_t pa, idx; } TXLUT[] = {
+/* Seeed M2 TX gain LUTs (rf_power dBm -> FEM pa_gain, SX1250 pwr_idx); SX1250 drive dBm = pwr_idx - 4.
+ * Values from Seeed's LoRa_Gateway_OpenWRT (US_902_928_FSB_X.json / EU_863_870_TTN.json). */
+typedef struct { int8_t p; uint8_t pa, idx; } txlut_t;
+static const txlut_t TXLUT_US915[] = {
     {1,0,5},{2,0,6},{3,0,7},{4,0,8},{5,0,9},{6,0,10},{7,0,11},{8,0,12},{9,0,13},{10,0,14},{11,0,15},{12,0,16},
     {13,0,17},{14,0,18},{15,0,19},{16,1,3},{17,1,4},{18,1,5},{19,1,6},{20,1,7},{21,1,8},{22,1,9},{23,1,11},
     {24,1,12},{25,1,13},{26,1,14},{27,1,15}};
+static const txlut_t TXLUT_EU868[] = {
+    {1,0,4},{2,0,5},{3,0,6},{4,0,7},{5,0,8},{6,0,9},{7,0,10},{8,0,11},{9,0,12},{10,0,13},{11,0,14},{12,0,15},
+    {13,0,16},{14,0,17},{15,0,18},{16,0,19},{17,1,1},{18,1,2},{19,1,3},{20,1,4},{21,1,5},{22,1,6},{23,1,7},
+    {24,1,8},{25,1,10},{26,1,13},{27,1,16}};
+#define BAND_EU(f) ((f) < 880000000U)
 static int tx_pa_gain = 0, tx_drive = 0, tx_power_eff = 0;
 static void power_lookup(int want) {
     if (want > max_power) want = max_power;
-    int i = 0, n = sizeof TXLUT / sizeof TXLUT[0];
-    while (i + 1 < n && TXLUT[i + 1].p <= want) i++;
-    tx_pa_gain = TXLUT[i].pa; tx_drive = (int)TXLUT[i].idx - 4; tx_power_eff = TXLUT[i].p;
+    const txlut_t *lut = BAND_EU(cfg.freq) ? TXLUT_EU868 : TXLUT_US915;
+    int i = 0, n = BAND_EU(cfg.freq) ? (int)(sizeof TXLUT_EU868 / sizeof *lut) : (int)(sizeof TXLUT_US915 / sizeof *lut);
+    while (i + 1 < n && lut[i + 1].p <= want) i++;
+    tx_pa_gain = lut[i].pa; tx_drive = (int)lut[i].idx - 4; tx_power_eff = lut[i].p;
 }
 
 static int bw_code(uint32_t bw) {
@@ -132,7 +140,9 @@ static int radio_apply_config(void) {
     a[0] = 0x01; cmd_w(0x8A, a, 1);                                         /* LoRa */
     uint32_t fr = (uint32_t)((uint64_t)cfg.freq * (1 << 25) / 32000000U);
     a[0] = fr >> 24; a[1] = fr >> 16; a[2] = fr >> 8; a[3] = fr; cmd_w(0x86, a, 4);
-    a[0] = 0xE1; a[1] = 0xE9; cmd_w(0x98, a, 2); msleep(5);                  /* image cal 902-928 */
+    if (BAND_EU(cfg.freq)) { a[0] = 0xD7; a[1] = 0xDB; }                       /* image cal 863-870 */
+    else                   { a[0] = 0xE1; a[1] = 0xE9; }                       /* image cal 902-928 */
+    cmd_w(0x98, a, 2); msleep(5);
     a[0] = cfg.sf; a[1] = bwc; a[2] = cfg.cr - 4; a[3] = ldro_needed(); cmd_w(0x8B, a, 4);
     set_packet_params(0xFF);
     /* sync word: 0xXY -> 0xX4 0xY4 (RadioLib convention); full 16-bit values passed through */
@@ -149,8 +159,8 @@ static int radio_apply_config(void) {
      * PR 3824; openhop_core does the same in _apply_rx_sensitivity_fix). Without it a strong signal can
      * leave the receiver at low gain until receive is re-entered. */
     { int v = reg_r(0x08B5); if (v >= 0) { reg_w(0x08B5, (uint8_t)(v | 0x01)); DBG("register 0x08B5: was 0x%02x, reads 0x%02x", v, reg_r(0x08B5) & 0xFF); } }
-    LOG("radio config: %.3f MHz BW%u SF%u CR4/%u %d dBm (FEM pa_gain %d, SX1250 %d dBm) sync 0x%04x pre %u ldro %d",
-        cfg.freq / 1e6, cfg.bw, cfg.sf, cfg.cr, tx_power_eff, tx_pa_gain, p, sw, cfg.preamble, ldro_needed());
+    LOG("radio config (%s LUT): %.3f MHz BW%u SF%u CR4/%u %d dBm (FEM pa_gain %d, SX1250 %d dBm) sync 0x%04x pre %u ldro %d",
+        BAND_EU(cfg.freq) ? "EU868" : "US915", cfg.freq / 1e6, cfg.bw, cfg.sf, cfg.cr, tx_power_eff, tx_pa_gain, p, sw, cfg.preamble, ldro_needed());
     return 0;
 }
 
