@@ -22,6 +22,9 @@ Basis ist Upstream `v0.2.0` (`487f718`). Format angelehnt an
     `radio config (EU868 LUT): 869.618 MHz BW62500 SF8 CR4/5 …`
 - `docs/eu868.md`: Hintergrund, Prüfungen, Testanleitung und Quellen zur
   EU868-Anpassung.
+- `docs/artikel-sensecap-m2-eu868.md`: Artikel für die Webseite zum EU868-Umbau,
+  einschließlich der Gründe, warum der WM1302-Konzentrator für MeshCore
+  eigentlich nicht geeignet ist.
 
 ### Geändert
 - **openHop auf Dev-Stand 1.1.5 gepinnt** (`03deb68`).
@@ -48,6 +51,8 @@ Basis ist Upstream `v0.2.0` (`487f718`). Format angelehnt an
   EU/UK-Preset im Setup-Wizard. Neuer Link auf `docs/eu868.md`.
 
 ### Hinweise
+- openHop 1.1.5 ist eine **Development-Version** (noch nicht getaggt). Für den
+  Dauerbetrieb ist openHop 1.1.4 (Upstream `v0.2.0`) die stabile Wahl.
 - `meshcore.config` hat durch den API-Commit Mode `100644` statt `100755`
   bekommen. Das wirkt sich nicht aus, weil das Makefile die Datei per
   `INSTALL_CONF` mit festem Mode installiert.
@@ -58,7 +63,8 @@ Basis ist Upstream `v0.2.0` (`487f718`). Format angelehnt an
 | [#3](https://github.com/peterman/meshcore-sensecap-m2/actions/runs/46913031085) (2026-12-02) | `da94f45` (`eu868-support`) | erfolgreich, ~53 min | `meshcore-sensecap-m2-image` (ca. 25 MB) |
 
 ### Offen
-- [ ] Image auf einem EU868-M2 testen (siehe `docs/eu868.md`).
+- [x] Funktest auf einem EU868-M2: erfolgreich.
+- [ ] Dauertest auf dem EU868-M2.
 - [ ] Tatsächliche Sendeleistung auf 869.618 MHz nachmessen.
 - [ ] README Install-Schritt 3 und Badges auf die Releases dieses Forks umstellen,
       sobald ein eigenes Release existiert.
