@@ -4,6 +4,7 @@ Run at build time: python3 openhop_tweaks.py <dir containing repeater/> <build i
 Each edit must match exactly once, so an openHop update that changes the code
 fails the build instead of silently dropping the edit.
 """
+import re
 import sys
 from pathlib import Path
 
@@ -27,21 +28,33 @@ def edit(path, old, new):
     path.write_text(s.replace(old, new))
 
 
+def edit_re(path, pattern, new):
+    """Like edit(), for code whose minified variable names change between releases."""
+    s = path.read_text()
+    s, n = re.subn(pattern, new, s)
+    if n != 1:
+        sys.exit(f"openhop_tweaks: pattern not found exactly once in {path.name}: {pattern[:60]!r}")
+    path.write_text(s)
+
+
 # Setup wizard: point M2 owners at the right connection card.
 old = "{key:`gpio`,title:`HAT GPIO Based Device`,"
 edit(bundle("Setup", old), old, "{key:`gpio`,title:`SenseCAP M2 / other GPIO device`,")
 
 # Dashboard: don't show the "Plugin manager is unavailable" banner. That service
 # isn't part of this image (plugins don't fit in the M2's memory).
-old = "a.value=/unavailable|503/i.test(t)"
-edit(bundle("Dashboard", old), old, "a.value=!1")
+old = "/unavailable|503/i.test(t)}finally"
+edit_re(bundle("Dashboard", old), r"(\w+)\.value=/unavailable\|503/i\.test\(t\)\}finally",
+        r"\1.value=!1}finally")
 
 # Sidebar: show this image's build as a badge on its own line under the
 # R:/Core: version badges (there's no room for a third one beside them).
-idx = bundle("index", "gr={class:`flex items-center gap-2`}")
-edit(idx, "gr={class:`flex items-center gap-2`}", "gr={class:`flex items-center gap-2`,style:{flexWrap:`wrap`}}")
-old = "M19 9l-7 7-7-7`},null,-1)]],2))])"
-edit(idx, old,
-     old[:-2] + ",D(`div`,{style:{flexBasis:`100%`}},[D(`span`,{class:`glass-card px-2 py-1 text-xs "
-     "font-medium rounded border text-content-secondary dark:text-content-muted border-stroke-subtle "
-     "dark:border-stroke`,title:`meshcore-sensecap-m2 build`},`M2:" + build_id + "`)])])")
+# The badge row is the flex row declared right before the version details panel.
+idx = bundle("index", "M19 9l-7 7-7-7`},null,-1)]],2))])")
+edit_re(idx, r"(\w+)=\{class:`flex items-center gap-2`\}(?=,\w+=\{key:0,class:`mt-2 glass-card)",
+        r"\1={class:`flex items-center gap-2`,style:{flexWrap:`wrap`}}")
+badge = ("{style:{flexBasis:`100%`}},[\\1(`span`,{class:`glass-card px-2 py-1 text-xs "
+         "font-medium rounded border text-content-secondary dark:text-content-muted border-stroke-subtle "
+         "dark:border-stroke`,title:`meshcore-sensecap-m2 build`},`M2:" + build_id + "`)])")
+edit_re(idx, r"(\w+)(\(`path`,\{[^{}]*d:`M19 9l-7 7-7-7`\},null,-1\)\]\],2\)\))\]\)",
+        r"\1\2,\1(`div`," + badge + "])")

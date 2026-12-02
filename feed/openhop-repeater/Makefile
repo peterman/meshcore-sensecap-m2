@@ -1,27 +1,29 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=openhop-repeater
-PKG_VERSION:=2026.09.09
+PKG_VERSION:=2026.11.30
 PKG_RELEASE:=1
 
-# openHop Repeater 1.1.4 (keep in step with the commit below)
-OPENHOP_REPEATER_VERSION:=1.1.4
+# openHop Repeater dev branch, 249 commits after 1.1.4 (keep in step with the commit below;
+# the version is what setuptools-scm would report for this commit)
+OPENHOP_REPEATER_VERSION:=1.1.5.dev249
 # this repo's commit, shown in the dashboard's version details
 M2_BUILD:=$(shell git -C $(CURDIR) -c safe.directory='*' rev-parse --short HEAD 2>/dev/null || echo local)
-PKG_SOURCE:=openhop_repeater-13eb8b2ea8b1.tar.gz
-PKG_SOURCE_URL:=https://codeload.github.com/openhop-dev/openhop_repeater/tar.gz/13eb8b2ea8b1cdb4a07ed6e282dc99e3aa8a5a8b?
-PKG_HASH:=e32248bd1f3095179a83532bb962a1f0a07a518cb254c1ec29ddfecda919f865
+PKG_SOURCE:=openhop_repeater-371cafe3fc93.tar.gz
+PKG_SOURCE_URL:=https://codeload.github.com/openhop-dev/openhop_repeater/tar.gz/371cafe3fc930b06fb2f0f0802c7ef7ba44344de?
+PKG_HASH:=425f69acedb8b706e0b9ce4cd7f87f5d104f50041bcf4e76604d6e32101548da
 PKG_BUILD_DIR:=$(BUILD_DIR)/openhop-repeater
 PKG_BUILD_DEPENDS:=python3/host
 PKG_LICENSE:=MIT
 PKG_MAINTAINER:=meshcore-m2
 
-OPENHOP_CORE_SHA:=e07722ea96093752ac8b3c6772d653f8b68224bf
+# openHop Core dev branch (1.1.4.dev9), which the repeater dev branch requires
+OPENHOP_CORE_SHA:=63f9d305a7de79b3356123c07fe7d2f8d3f1e448
 include $(INCLUDE_DIR)/package.mk
 define Download/openhop-core
   FILE:=openhop_core-$(OPENHOP_CORE_SHA).tar.gz
   URL:=https://codeload.github.com/openhop-dev/openhop_core/tar.gz/$(OPENHOP_CORE_SHA)?
-  HASH:=3228e6a29cb54e574dbf93fa75d286d28e3667383824e9dc02da5031ddbbd8f3
+  HASH:=7c356d111bcb0625d8657c3538203278c01f59709f3416f68ca8084f168c796b
 endef
 $(eval $(call Download,openhop-core))
 define Download/cheroot
