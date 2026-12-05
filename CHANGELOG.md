@@ -8,6 +8,12 @@ Basis ist Upstream `v0.2.0` (`487f718`). Format angelehnt an
 ## [Unreleased] – Branch `openhop-1.1.5`
 
 ### Hinzugefügt
+- **Policy Engine: Feld `transport_scope`** (Patch
+  `feed/openhop-repeater/patches/002-policy-transport-scope.patch`). Liefert den
+  Namen des Transport-Keys (Scope/Region, z. B. `de-sn-dd`), dessen Code zum Paket
+  passt, sonst `null`. Wird nur berechnet, wenn eine Regel das Feld abfragt, und
+  aktualisiert `last_used` der Keys nicht. Im Policy-Editor als „Transport Scope“
+  wählbar (nur `equals`/`not_equals`; `in` wäre bei Text eine Teilstring-Suche).
 - **EU868-Unterstützung für `m2modem`** (PR #1, `da94f45`, Merge `07d8f2c`).
   Das Band wird zur Laufzeit aus der eingestellten Frequenz bestimmt
   (`BAND_EU(f)`: unter 880 MHz = EU868, sonst US915). Ein Image läuft damit auf

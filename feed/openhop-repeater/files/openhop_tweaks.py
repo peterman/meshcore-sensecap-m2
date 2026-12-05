@@ -58,3 +58,11 @@ badge = ("{style:{flexBasis:`100%`}},[\\1(`span`,{class:`glass-card px-2 py-1 te
          "dark:border-stroke`,title:`meshcore-sensecap-m2 build`},`M2:" + build_id + "`)])")
 edit_re(idx, r"(\w+)(\(`path`,\{[^{}]*d:`M19 9l-7 7-7-7`\},null,-1\)\]\],2\)\))\]\)",
         r"\1\2,\1(`div`," + badge + "])")
+
+# Policy editor: offer the transport_scope field that patch 002 adds to the policy
+# engine (name of the matching transport key / region, e.g. `de-sn-dd`). Only
+# equals/not_equals: the engine's `in` on a string value is a substring test, so
+# `de-sn` would also match `de-sn-dd`.
+old = "{value:`channel_decryptable`,label:`Channel Decryptable`,valueTypes:[`boolean`],operators:[`equals`,`not_equals`]},"
+edit(bundle("Configuration", old), old,
+     old + "{value:`transport_scope`,label:`Transport Scope`,valueTypes:[`string`],operators:[`equals`,`not_equals`]},")

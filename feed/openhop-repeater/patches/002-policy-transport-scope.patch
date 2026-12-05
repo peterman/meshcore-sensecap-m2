@@ -1,0 +1,169 @@
+diff --git a/repeater/engine.py b/repeater/engine.py
+index c508fd5..8410ef4 100644
+--- a/repeater/engine.py
++++ b/repeater/engine.py
+@@ -352,6 +352,7 @@ class RepeaterHandler(BaseHandler):
+             or getattr(packet, "rx_radio_id", None),
+             "local_transmission": local_transmission,
+             "mode": mode,
++            "transport_scope": lambda: self.transport_scope_name(packet),
+         }
+         prechecked_decision = metadata.get("_policy_precheck_decision")
+         if isinstance(prechecked_decision, PolicyDecision):
+@@ -1225,6 +1226,43 @@ class RepeaterHandler(BaseHandler):
+         )
+         return local_count >= max_counter
+ 
++    def transport_scope_name(self, packet: Packet) -> Optional[str]:
++        """Name of the transport key (scope) whose code matches this packet, else None.
++
++        Read-only counterpart of _check_transport_codes for the policy engine's
++        ``transport_scope`` field: same key cache, but no last_used update.
++        """
++        try:
++            if not self.storage or not packet.has_transport_codes():
++                return None
++
++            import base64
++
++            from openhop_core.protocol.transport_keys import calc_transport_code
++
++            current_time = time.time()
++            if (
++                self._transport_keys_cache is None
++                or current_time - self._transport_keys_cache_time > self._transport_keys_cache_ttl
++            ):
++                self._transport_keys_cache = self.storage.get_transport_keys()
++                self._transport_keys_cache_time = current_time
++
++            transport_code_0 = packet.transport_codes[0]
++            for key_record in self._transport_keys_cache or []:
++                transport_key_encoded = key_record.get("transport_key")
++                if not transport_key_encoded:
++                    continue
++                try:
++                    transport_key = base64.b64decode(transport_key_encoded)
++                    if calc_transport_code(transport_key, packet) == transport_code_0:
++                        return key_record.get("name")
++                except Exception:
++                    continue
++        except Exception as e:
++            logger.debug(f"Transport scope lookup failed: {e}")
++        return None
++
+     def _check_transport_codes(self, packet: Packet) -> Tuple[bool, str]:
+ 
+         if not self.storage:
+diff --git a/repeater/packet_router.py b/repeater/packet_router.py
+index 9184179..3275d74 100644
+--- a/repeater/packet_router.py
++++ b/repeater/packet_router.py
+@@ -281,6 +281,7 @@ class PacketRouter:
+             or getattr(packet, "rx_radio_id", None),
+             "local_transmission": False,
+             "mode": mode,
++            "transport_scope": lambda: handler.transport_scope_name(packet),
+         }
+         decision = policy_engine.evaluate(packet, policy_context)
+         metadata["_policy_precheck_decision"] = decision
+diff --git a/repeater/policy_engine.py b/repeater/policy_engine.py
+index e66afd7..65b93ff 100644
+--- a/repeater/policy_engine.py
++++ b/repeater/policy_engine.py
+@@ -176,7 +176,10 @@ class PolicyEngine:
+ 
+         # Existing packet/context fields only.
+         if field in context:
+-            return context.get(field)
++            value = context.get(field)
++            # Costly fields (e.g. transport_scope) come as zero-argument callables and are
++            # only computed when a rule actually asks for them.
++            return value() if callable(value) else value
+ 
+         if field == "payload_hex":
+             payload = getattr(packet, "payload", None) or b""
+diff --git a/tests/test_engine.py b/tests/test_engine.py
+index f4390d9..3a3d988 100644
+--- a/tests/test_engine.py
++++ b/tests/test_engine.py
+@@ -2630,6 +2630,28 @@ class TestMissedEngineBranches:
+         assert handler.storage.get_transport_keys.call_count == 1
+         assert handler.storage.update_transport_key.call_count == 2
+ 
++    def test_transport_scope_name_returns_matching_key_without_touching_storage(self, handler):
++        keys = [
++            {"id": 1, "name": "de-sn", "transport_key": base64.b64encode(b"A" * 16).decode()},
++            {"id": 2, "name": "de-sn-dd", "transport_key": base64.b64encode(b"B" * 16).decode()},
++        ]
++        handler.storage.get_transport_keys.return_value = keys
++
++        from openhop_core.protocol.transport_keys import calc_transport_code
++
++        pkt = _make_transport_flood_packet(payload=b"\x01\x02", path=b"")
++        pkt.transport_codes = [calc_transport_code(b"B" * 16, pkt), 0]
++
++        assert handler.transport_scope_name(pkt) == "de-sn-dd"
++        handler.storage.update_transport_key.assert_not_called()
++
++        pkt.transport_codes = [(pkt.transport_codes[0] + 1) & 0xFFFF, 0]
++        if calc_transport_code(b"A" * 16, pkt) != pkt.transport_codes[0]:
++            assert handler.transport_scope_name(pkt) is None
++
++        unscoped = _make_flood_packet(payload=b"\x01\x02")
++        assert handler.transport_scope_name(unscoped) is None
++
+     def test_record_duplicate_groups_under_original(self, handler):
+         pkt = _make_flood_packet(payload=b"\x12\x34")
+         original_hash = pkt.calculate_packet_hash().hex().upper()[:16]
+diff --git a/tests/test_policy_engine.py b/tests/test_policy_engine.py
+index ebb28e3..55496b2 100644
+--- a/tests/test_policy_engine.py
++++ b/tests/test_policy_engine.py
+@@ -836,3 +836,47 @@ def test_policy_engine_decrypt_cache_does_not_leak_across_evaluations():
+     assert first.matched is False
+     assert second.matched is True
+     assert second.action == "drop"
++
++
++def test_policy_engine_resolves_callable_context_field_lazily():
++    calls = []
++
++    def scope():
++        calls.append(1)
++        return "de-sn-dd"
++
++    engine = PolicyEngine(
++        {
++            "enabled": True,
++            "default_action": "allow",
++            "rules": [
++                {
++                    "id": "hops",
++                    "if": {"field": "hop_count", "op": "gt", "value": 12},
++                    "then": {"action": "drop"},
++                },
++                {
++                    "id": "scope",
++                    "if": {
++                        "all": [
++                            {"field": "transport_scope", "op": "equals", "value": "de-sn-dd"},
++                            {"field": "hop_count", "op": "gt", "value": 3},
++                        ]
++                    },
++                    "then": {"action": "allow"},
++                },
++            ],
++        }
++    )
++
++    # First rule matches, so the scope is never computed.
++    decision = engine.evaluate(_DummyPacket(), {"hop_count": 13, "transport_scope": scope})
++    assert decision.rule_id == "hops"
++    assert calls == []
++
++    decision = engine.evaluate(_DummyPacket(), {"hop_count": 5, "transport_scope": scope})
++    assert decision.rule_id == "scope"
++    assert calls == [1]
++
++    decision = engine.evaluate(_DummyPacket(), {"hop_count": 5, "transport_scope": lambda: None})
++    assert decision.matched is False
