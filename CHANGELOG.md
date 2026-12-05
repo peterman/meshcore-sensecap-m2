@@ -5,10 +5,13 @@
 Basis ist Upstream `v0.2.0` (`487f718`). Format angelehnt an
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
-## [Unreleased] – Branch `openhop-1.1.5`
+## [Unreleased] – Branch `m2-image-2026-12`
+
+Sammelt `openhop-1.1.5` (EU868), `m2modem-false-preamble` (PR #2) und
+`policy-transport-scope` (PR #3) für das nächste M2-Image.
 
 ### Hinzugefügt
-- **Policy Engine: Feld `transport_scope`** (Patch
+- **Policy Engine: Feld `transport_scope`** (PR #3, Patch
   `feed/openhop-repeater/patches/002-policy-transport-scope.patch`). Liefert den
   Namen des Transport-Keys (Scope/Region, z. B. `de-sn-dd`), dessen Code zum Paket
   passt, sonst `null`. Wird nur berechnet, wenn eine Regel das Feld abfragt, und
@@ -33,6 +36,20 @@ Basis ist Upstream `v0.2.0` (`487f718`). Format angelehnt an
   eigentlich nicht geeignet ist.
 
 ### Geändert
+- **m2modem: falsche Preambles blockieren TX/CAD nicht mehr** (`cf884ca`, PR #2).
+  Das SX1250 meldet im vollen Band viele Male pro Sekunde PreambleDetected auf
+  Rauschen. TX und CAD gelten jetzt erst als „busy“, wenn HeaderValid kommt; ohne
+  Header nach Ablauf der Haltezeit als frei. Die stündliche Logzeile zählt
+  CAD busy/clear und ignorierte Preambles. Gemessen am M2: TX-Fehler 41 % → 16 %.
+- **Default-CAD-Schwellen 22/10** statt openHops 10/5 (`b55bd4d`, PR #2). Mit
+  10/5 meldete CAD Rauschen als Kanalbelegung, 38 % der TX liefen aus dem
+  LBT-Budget; mit 22/10 noch 5 %. Ein Wert, der schon im Template steht, gewinnt.
+- **Weniger RAM für openHop** (`7ec4536`, PR #2). SQLite-Cache auf 256 kB, WAL-
+  Checkpoint alle 256 Seiten und höchstens 1 MB. `db-snapshot trim` läuft
+  stündlich per Cron und vor jedem Save (CRC-Fehler/Netznutzung älter als 2 Tage,
+  danach WAL-Truncate). Gemessen: MemAvailable 6,8 → 18,4 MB.
+- `PKG_RELEASE`: m2modem und meshcore-m2-base r3, openhop-repeater r4, damit
+  sie über die per Hand eingespielten Test-Builds (r2/r3) hinausgehen.
 - **openHop auf Dev-Stand 1.1.5 gepinnt** (`03deb68`).
   - openHop Repeater `371cafe`: Dev-Branch, 249 Commits nach 1.1.4, gemeldet als
     `1.1.5.dev249`.

@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=openhop-repeater
 PKG_VERSION:=2026.11.30
-PKG_RELEASE:=1
+PKG_RELEASE:=4
 
 # openHop Repeater dev branch, 249 commits after 1.1.4 (keep in step with the commit below;
 # the version is what setuptools-scm would report for this commit)
