@@ -1,16 +1,52 @@
 #!/bin/sh
-# db-snapshot save|restore - openHop keeps its database (regions, companion contacts,
+# db-snapshot save|restore|trim - openHop keeps its database (regions, companion contacts,
 # neighbours, stats) in RAM on OpenWrt. Save a consistent copy to flash periodically
 # and on shutdown, and restore it at boot.
 #
-# openHop only drops packet history older than 31 days, which at a busy site is more
-# than the M2's RAM, so each save also trims the live history to the newest rows. The
-# flash copy keeps about a day of it.
+# openHop only drops packet history older than 31 days (network usage after 8, noise and
+# CRC records after its cleanup interval), which at a busy site is more than the M2's RAM.
+# "trim" (hourly from cron, and before each save) keeps the live database small; the flash
+# copy keeps about a day of packet history.
 LIVE=/var/lib/openhop_repeater/repeater.db
 SAVED=/etc/openhop_repeater/state/repeater.db
+
+# Python helpers shared by trim and save; trim_live(path) trims the live database in place.
+PY_TRIM='
+import sqlite3, time
+
+def trim(db, table, keep):
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type=\"table\" AND name=?", (table,)).fetchone():
+        db.execute(f"DELETE FROM {table} WHERE id <= (SELECT max(id) FROM {table}) - ?", (keep,))
+        db.commit()
+
+def trim_older(db, table, column, seconds):
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type=\"table\" AND name=?", (table,)).fetchone():
+        db.execute(f"DELETE FROM {table} WHERE {column} < ?", (time.time() - seconds,))
+        db.commit()
+
+def trim_live(path):
+    db = sqlite3.connect(path, timeout=30)
+    trim(db, "packets", 10000)                 # about 5 MB, about a day at a busy site
+    trim(db, "noise_floor", 10000)             # about 3 days
+    day2 = 2 * 86400
+    trim_older(db, "crc_errors", "timestamp", day2)
+    trim_older(db, "network_usage", "bucket", day2)
+    trim_older(db, "network_usage_coverage", "bucket", day2)
+    trim_older(db, "network_usage_batches", "timestamp", day2)
+    # Fold the WAL back into the database and cut the file to zero: it lives in RAM too.
+    db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    return db
+'
+
 case "$1" in
 restore)
 	[ -f "$SAVED" ] && [ ! -f "$LIVE" ] && mkdir -p "${LIVE%/*}" && cp "$SAVED" "$LIVE" && logger -t meshcore-m2 "restored openHop database snapshot"
+	;;
+trim)
+	[ -f "$LIVE" ] || exit 0
+	python3 -c "$PY_TRIM
+import sys
+trim_live(sys.argv[1]).close()" "$LIVE"
 	;;
 save)
 	[ -f "$LIVE" ] || exit 0
@@ -20,29 +56,20 @@ save)
 	# switched to a plain rollback journal before it goes to flash.
 	TMP=/tmp/repeater.db.snapshot
 	rm -f "$TMP" "$TMP"-*
-	python3 - "$LIVE" "$TMP" <<'PY' && cp "$TMP" "$SAVED.tmp" && mv "$SAVED.tmp" "$SAVED"
-import sqlite3, sys
-
-def trim(db, table, keep):
-    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone():
-        db.execute(f"DELETE FROM {table} WHERE id <= (SELECT max(id) FROM {table}) - ?", (keep,))
-        db.commit()
-
-src = sqlite3.connect(sys.argv[1], timeout=30)
-trim(src, "packets", 10000)       # about 5 MB
-trim(src, "noise_floor", 10000)   # about 3 days
+	python3 -c "$PY_TRIM
+import sys
+src = trim_live(sys.argv[1])
 dst = sqlite3.connect(sys.argv[2])
 src.backup(dst)
 src.close()
-trim(dst, "packets", 2000)
-trim(dst, "noise_floor", 2880)    # about a day
-dst.execute("PRAGMA journal_mode=DELETE")
-dst.execute("VACUUM")
-dst.close()
-PY
+trim(dst, \"packets\", 2000)
+trim(dst, \"noise_floor\", 2880)    # about a day
+dst.execute(\"PRAGMA journal_mode=DELETE\")
+dst.execute(\"VACUUM\")
+dst.close()" "$LIVE" "$TMP" && cp "$TMP" "$SAVED.tmp" && mv "$SAVED.tmp" "$SAVED"
 	rc=$?
 	rm -f "$TMP" "$TMP"-* "$SAVED.tmp"-*
 	exit $rc
 	;;
-*) echo "usage: $0 save|restore"; exit 1 ;;
+*) echo "usage: $0 save|restore|trim"; exit 1 ;;
 esac
