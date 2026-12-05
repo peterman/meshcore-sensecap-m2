@@ -48,14 +48,23 @@ Sammelt `openhop-1.1.5` (EU868), `m2modem-false-preamble` (PR #2) und
   Checkpoint alle 256 Seiten und höchstens 1 MB. `db-snapshot trim` läuft
   stündlich per Cron und vor jedem Save (CRC-Fehler/Netznutzung älter als 2 Tage,
   danach WAL-Truncate). Gemessen: MemAvailable 6,8 → 18,4 MB.
-- `PKG_RELEASE`: m2modem und meshcore-m2-base r3, openhop-repeater r4, damit
-  sie über die per Hand eingespielten Test-Builds (r2/r3) hinausgehen.
+- `PKG_RELEASE`: m2modem und meshcore-m2-base r3, damit sie über die per Hand
+  eingespielten Test-Builds (r2) hinausgehen.
+- **Quellen aktualisiert (2026-12-05)**:
+  - openHop Repeater `687aa56` (`1.1.5.dev268`, 19 Commits nach dev249), u. a.
+    Offline-Funkpreset-Parsing, monotone Uptime, Fix für verzögerte Nachbarkarte.
+  - openHop Core `1fb7305` (`1.1.4.dev11`), u. a. „Retain modem-reported TX power
+    from TCP config replies“ (betrifft `modem_tcp`/m2modem) und konfigurierte
+    Preamble in Companion-Timeouts.
+  - `PKG_VERSION` openhop-repeater `2026.12.05`. Abhängigkeiten unverändert,
+    Patches 001/002 und `openhop_tweaks.py` greifen weiterhin (geprüft).
+  - waev:outpost 0.9.423 (vorher 0.9.416). Neu ist eine Gast-UI (`ui/guest/`),
+    nach dem Trimmen ca. 3 MB mehr unkomprimiert. Die Trim-Liste passt weiterhin.
+  - OpenWrt v24.10.8 (vorher v24.10.7).
 - **openHop auf Dev-Stand 1.1.5 gepinnt** (`03deb68`).
-  - openHop Repeater `371cafe`: Dev-Branch, 249 Commits nach 1.1.4, gemeldet als
-    `1.1.5.dev249`.
-  - openHop Core `63f9d30` (`1.1.4.dev9`), wird vom Repeater-Dev-Stand benötigt.
-  - `PKG_VERSION` ist jetzt `2026.11.30`. Es gibt keine neuen Fremdabhängigkeiten,
-    der Setup-Wizard-Patch greift weiterhin.
+  - Ursprünglich openHop Repeater `371cafe` (`1.1.5.dev249`) und Core `63f9d30`
+    (`1.1.4.dev9`), seit 2026-12-05 siehe oben.
+  - Der Setup-Wizard-Patch greift weiterhin.
   - `openhop_tweaks.py`: Die neu gebaute Web-UI hat andere minifizierte
     Variablennamen. Banner- und Sidebar-Badge-Edits greifen deshalb jetzt per
     Regex (`edit_re`). Geprüft gegen die Bundles von 1.1.4 und vom Dev-Stand.
