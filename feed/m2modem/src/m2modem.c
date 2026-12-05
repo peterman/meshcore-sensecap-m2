@@ -229,6 +229,7 @@ static int radio_cad(void) {
 static int client = -1;
 static uint8_t rxbuf[4096]; static int rxlen = 0;
 static uint32_t st_rx = 0, st_tx = 0, st_crc = 0, st_tx_deferred = 0, st_cad_inflight = 0; static int16_t last_rssi = 0, last_snr10 = 0;
+static uint32_t st_false_det = 0, st_cad_busy = 0, st_cad_clear = 0;
 static double noise_acc = -120; static uint64_t t_start;
 static uint16_t last_irq = 0;                       /* IRQ flags seen by the latest poll_rx() */
 
@@ -288,6 +289,23 @@ static int rx_in_flight(void) {
     if (irq & ~IRQ_PARTIAL) { poll_rx(); return 0; }  /* a finished packet or an error: handle it first */
     return partial_active(irq);
 }
+/* Like rx_in_flight(), for TX and CAD requests: a PreambleDetected without a header is often a false
+ * detection in the noise, and in a busy band one follows another so closely that answering "busy" to
+ * every one of them refuses nearly every CAD and TX (an LBT budget of 4 s ran out on most packets).
+ * So wait for it to resolve: busy only once HeaderValid shows a packet is really arriving; clear when
+ * the hold time passes without a header (partial_active() then clears the latched flags), or when the
+ * packet finishes or fails (poll_rx() handles it). Waits at most preamble_hold_ms(). */
+static int rx_header_in_flight(void) {
+    for (;;) {
+        if (rstate != RS_RX) return 0;
+        uint16_t irq = irq_get();
+        if (!irq) { partial_since = header_since = 0; return 0; }
+        if (irq & ~IRQ_PARTIAL) { poll_rx(); return 0; }
+        if (irq & 0x0010) return partial_active(irq);
+        if (!partial_active(irq)) { st_false_det++; DBG("preamble detection without a header, ignored"); return 0; }
+        msleep(2);
+    }
+}
 
 static void handle(uint8_t cmd, const uint8_t *pl, int n) {
     DBG("cmd 0x%02x len %d", cmd, n);
@@ -312,7 +330,7 @@ static void handle(uint8_t cmd, const uint8_t *pl, int n) {
         if (n < 1 || n > 255) { send_err(ERR_PAYLOAD_TOO_BIG); break; }
         /* A packet started arriving after the CAD said clear: transmitting now would lose it here and
          * collide with it at the other receivers. openHop retries a busy refusal within its LBT budget. */
-        if (rx_in_flight()) { st_tx_deferred++; LOG("TX %dB deferred: reception in progress", n); send_err(ERR_CHANNEL_BUSY); break; }
+        if (rx_header_in_flight()) { st_tx_deferred++; LOG("TX %dB deferred: reception in progress", n); send_err(ERR_CHANNEL_BUSY); break; }
         int ms = radio_tx(pl, n);
         radio_rx();
         if (ms < 0) { LOG("TX %dB: timeout", n); send_frame(CMD_TX_FAIL, NULL, 0); break; }
@@ -320,9 +338,10 @@ static void handle(uint8_t cmd, const uint8_t *pl, int n) {
         LOG("TX %3dB airtime %u ms (radio %d ms): %02x%02x...", n, air / 1000, ms, pl[0], n > 1 ? pl[1] : 0);
         send_frame(CMD_TX_DONE, &air, 4); break; }
     case CMD_CAD_REQUEST: {
-        if (rx_in_flight()) { uint8_t b = 1; send_frame(CMD_CAD_RESP, &b, 1); st_cad_inflight++; LOG("CAD busy: reception in progress"); break; }
+        if (rx_header_in_flight()) { uint8_t b = 1; send_frame(CMD_CAD_RESP, &b, 1); st_cad_inflight++; DBG("CAD busy: reception in progress"); break; }
         int r = radio_cad(); radio_rx();
         if (r < 0) { send_err(ERR_CAD_FAILED); break; }
+        if (r) st_cad_busy++; else st_cad_clear++;
         uint8_t b = (uint8_t)r; send_frame(CMD_CAD_RESP, &b, 1); DBG("CAD %s", r ? "busy" : "clear"); break; }
     case CMD_SET_CAD_PARAMS:
         if (n >= 3) { cad.sym_code = pl[0]; cad.peak = pl[1]; cad.min = pl[2]; }
@@ -464,7 +483,8 @@ int main(int argc, char **argv) {
         poll_rx();
         if (now_ms() - last_summary >= 3600 * 1000) {
             last_summary = now_ms();
-            LOG("hourly: rx %u tx %u crc %u tx deferred %u cad busy-in-flight %u noise %.1f dBm", st_rx, st_tx, st_crc, st_tx_deferred, st_cad_inflight, noise_acc);
+            LOG("hourly: rx %u tx %u crc %u tx deferred %u cad busy-in-flight %u cad busy %u clear %u false preambles %u noise %.1f dBm",
+                st_rx, st_tx, st_crc, st_tx_deferred, st_cad_inflight, st_cad_busy, st_cad_clear, st_false_det, noise_acc);
         }
         /* Noise floor: mean of the middle half of the last NF_WIN instantaneous RSSI readings, taken every
          * 200 ms while the demodulator sees no packet. Dropping the top and bottom quarter ignores the odd

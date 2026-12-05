@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=m2modem
 PKG_VERSION:=0.2.0
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 # Semtech SX1302 HAL (only libloragw is used: SX1302 register access, SX1250 SPI pass-through)
 HAL_VERSION:=2.1.0
