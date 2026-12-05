@@ -37,6 +37,19 @@ def edit_re(path, pattern, new):
     path.write_text(s)
 
 
+# SQLite: the database lives in RAM (tmpfs) on the M2, so SQLite's own page cache only
+# duplicates it, and openHop keeps one connection per thread (11 on a running M2), each
+# with a cache of up to 2 MB. Cap it at 256 kB per connection. Also checkpoint the WAL
+# every 256 pages instead of 1000 and cut it back to 1 MB afterwards, so it stays about
+# 1 MB instead of growing to 4 MB.
+edit(lib / "repeater/data_acquisition/sqlite_handler.py",
+     '            conn.execute("PRAGMA busy_timeout=5000")\n            self._local.conn = conn\n',
+     '            conn.execute("PRAGMA busy_timeout=5000")\n'
+     '            conn.execute("PRAGMA cache_size=-256")\n'
+     '            conn.execute("PRAGMA wal_autocheckpoint=256")\n'
+     '            conn.execute("PRAGMA journal_size_limit=1048576")\n'
+     '            self._local.conn = conn\n')
+
 # Setup wizard: point M2 owners at the right connection card.
 old = "{key:`gpio`,title:`HAT GPIO Based Device`,"
 edit(bundle("Setup", old), old, "{key:`gpio`,title:`SenseCAP M2 / other GPIO device`,")

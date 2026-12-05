@@ -33,6 +33,8 @@ done
 uci commit firewall
 
 # snapshot openHop's in-RAM database to flash every 6 hours
-grep -q db-snapshot /etc/crontabs/root 2>/dev/null || echo '17 */6 * * * /usr/libexec/meshcore-m2/db-snapshot save' >> /etc/crontabs/root
+grep -q 'db-snapshot save' /etc/crontabs/root 2>/dev/null || echo '17 */6 * * * /usr/libexec/meshcore-m2/db-snapshot save' >> /etc/crontabs/root
+# and keep the in-RAM database small in between
+grep -q 'db-snapshot trim' /etc/crontabs/root 2>/dev/null || echo '47 * * * * /usr/libexec/meshcore-m2/db-snapshot trim' >> /etc/crontabs/root
 /etc/init.d/cron enable
 exit 0
