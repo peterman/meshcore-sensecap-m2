@@ -37,6 +37,19 @@ def edit_re(path, pattern, new):
     path.write_text(s)
 
 
+# SQLite: the database lives in RAM (tmpfs) on the M2, so SQLite's own page cache only
+# duplicates it, and openHop keeps one connection per thread (11 on a running M2), each
+# with a cache of up to 2 MB. Cap it at 256 kB per connection. Also checkpoint the WAL
+# every 256 pages instead of 1000 and cut it back to 1 MB afterwards, so it stays about
+# 1 MB instead of growing to 4 MB.
+edit(lib / "repeater/data_acquisition/sqlite_handler.py",
+     '            conn.execute("PRAGMA busy_timeout=5000")\n            self._local.conn = conn\n',
+     '            conn.execute("PRAGMA busy_timeout=5000")\n'
+     '            conn.execute("PRAGMA cache_size=-256")\n'
+     '            conn.execute("PRAGMA wal_autocheckpoint=256")\n'
+     '            conn.execute("PRAGMA journal_size_limit=1048576")\n'
+     '            self._local.conn = conn\n')
+
 # Setup wizard: point M2 owners at the right connection card.
 old = "{key:`gpio`,title:`HAT GPIO Based Device`,"
 edit(bundle("Setup", old), old, "{key:`gpio`,title:`SenseCAP M2 / other GPIO device`,")
@@ -58,3 +71,11 @@ badge = ("{style:{flexBasis:`100%`}},[\\1(`span`,{class:`glass-card px-2 py-1 te
          "dark:border-stroke`,title:`meshcore-sensecap-m2 build`},`M2:" + build_id + "`)])")
 edit_re(idx, r"(\w+)(\(`path`,\{[^{}]*d:`M19 9l-7 7-7-7`\},null,-1\)\]\],2\)\))\]\)",
         r"\1\2,\1(`div`," + badge + "])")
+
+# Policy editor: offer the transport_scope field that patch 002 adds to the policy
+# engine (name of the matching transport key / region, e.g. `de-sn-dd`). Only
+# equals/not_equals: the engine's `in` on a string value is a substring test, so
+# `de-sn` would also match `de-sn-dd`.
+old = "{value:`channel_decryptable`,label:`Channel Decryptable`,valueTypes:[`boolean`],operators:[`equals`,`not_equals`]},"
+edit(bundle("Configuration", old), old,
+     old + "{value:`transport_scope`,label:`Transport Scope`,valueTypes:[`string`],operators:[`equals`,`not_equals`]},")

@@ -4,7 +4,7 @@
 #   /work = case-sensitive build volume
 # Usage: build.sh [prepare|toolchain|image|all]   (default: all)
 set -euo pipefail
-OPENWRT_TAG=${OPENWRT_TAG:-v24.10.7}
+OPENWRT_TAG=${OPENWRT_TAG:-v24.10.8}
 JOBS=${JOBS:-$(nproc)}
 SRC=/src
 SITE=${SITE:-/site}

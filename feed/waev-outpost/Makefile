@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=waev-outpost
-PKG_VERSION:=0.9.416
+PKG_VERSION:=0.9.423
 PKG_RELEASE:=1
 PKG_SOURCE:=waev_outpost_plugin-$(PKG_VERSION)-py3-none-any.whl
 PKG_SOURCE_URL:=https://github.com/Treehouse-00/waev-outpost-plugin/releases/download/v$(PKG_VERSION)/
-PKG_HASH:=1d27a4c9372f5104626fafcd84d5d212a6ca88978630e5ca5a54ca88d0faeaef
+PKG_HASH:=e7640d65d6b529b54d287aceb69f9ed07845a4aa287b2274d490e2b21953bda4
 PKG_LICENSE:=MIT
 PKG_MAINTAINER:=meshcore-m2
 

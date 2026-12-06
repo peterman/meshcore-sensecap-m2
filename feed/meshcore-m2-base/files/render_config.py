@@ -122,6 +122,10 @@ def main():
         r["sync_word"] = int(radio["sync_word"], 0)
     if num(node.get("tx_power"), int) is not None:
         r["tx_power"] = num(node["tx_power"], int)
+    # Semtech's CAD thresholds for SF8 (m2modem's own default). More sensitive values such as 10/5
+    # report noise as channel activity on the M2: nearly every CAD said "busy" and 38 % of TX ran out
+    # of the listen-before-talk budget, against 5 % with 22/10. A value already in the template wins.
+    r.setdefault("cad", {"peak_threshold": 22, "min_threshold": 10, "symbol_num": 2})
 
     st = cfg.setdefault("storage", {})
     st["storage_dir"] = "/var/lib/openhop_repeater"   # RAM; snapshotted to flash by meshcore-m2
