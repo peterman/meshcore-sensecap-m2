@@ -88,15 +88,29 @@ Sammelt `openhop-1.1.5` (EU868), `m2modem-false-preamble` (PR #2) und
 - `meshcore.config` hat durch den API-Commit Mode `100644` statt `100755`
   bekommen. Das wirkt sich nicht aus, weil das Makefile die Datei per
   `INSTALL_CONF` mit festem Mode installiert.
+- `build/build.sh` hat durch den API-Commit `63be5fd` ebenfalls Mode `100644`.
+  Der GitHub-Workflow ruft das Skript direkt auf und schlägt so fehl. Lösung:
+  im Workflow `bash /src/build/build.sh` aufrufen oder den Mode wieder auf
+  `100755` setzen (beides über die API nicht möglich).
+- Vor `sysupgrade` openHop stoppen: Das Image (ca. 26 MB) liegt in `/tmp` im
+  RAM, und bei laufendem openHop sind nur ca. 14 MB frei.
 
 ### Builds
 | Run | Commit | Ergebnis | Artifact |
 |---|---|---|---|
 | [#3](https://github.com/peterman/meshcore-sensecap-m2/actions/runs/46913031085) (2026-12-02) | `da94f45` (`eu868-support`) | erfolgreich, ~53 min | `meshcore-sensecap-m2-image` (ca. 25 MB) |
+| lokal, Build-Host (2026-12-05) | `63be5fd` (`m2-image-2026-12`) | erfolgreich, ~66 min | `meshcore-sensecap-m2-24.10.8-…-squashfs-sysupgrade.bin`, 25 822 002 Byte, sha256 `37c5bab7…f0c2db` |
+
+**Flash-Test 2026-12-06** (EU868-M2, `sysupgrade` mit Konfigurationsübernahme):
+24.10.8 bootet, m2modem meldet `radio config (EU868 LUT) … pre 16`, openHop
+`1.1.5.dev268` startet ohne Fehler. Die Companion-Identität mit 313 Kontakten
+und 6 Kanälen bleibt erhalten, ebenso `policy.yaml`. Overlay 2,3 von 7,1 MB
+belegt, MemAvailable ca. 15 MB.
 
 ### Offen
 - [x] Funktest auf einem EU868-M2: erfolgreich.
-- [ ] Dauertest auf dem EU868-M2.
+- [x] Image `m2-image-2026-12` auf den EU868-M2 geflasht (2026-12-06).
+- [ ] Dauertest auf dem EU868-M2 (Policy-Treffer, BBS-Verbindung).
 - [ ] Tatsächliche Sendeleistung auf 869.618 MHz nachmessen.
 - [ ] README Install-Schritt 3 und Badges auf die Releases dieses Forks umstellen,
       sobald ein eigenes Release existiert.
